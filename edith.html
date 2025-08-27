@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatGPT-style UI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/marked/marked.min.js"></script>
+</head>
+<body class="h-screen w-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+
+  <div class="h-screen w-screen grid grid-cols-[280px_1fr]">
+
+    <!-- Sidebar -->
+    <aside class="hidden md:flex flex-col border-r border-zinc-200 dark:border-zinc-800 p-3 gap-3 bg-white/80 dark:bg-zinc-950/40 backdrop-blur">
+      <button id="newChat" class="px-3 py-2 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-2 shadow">
+        ➕ New chat
+      </button>
+      <div id="chatList" class="flex-1 overflow-y-auto pr-1"></div>
+      <div class="mt-auto flex items-center justify-between px-1">
+        <div class="flex items-center gap-2 text-sm text-zinc-500">⚙️ Settings</div>
+        <button id="themeToggle" class="p-2 rounded-xl border border-zinc-200 dark:border-zinc-800">🌙</button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex flex-col h-full">
+      <!-- Header -->
+      <div class="sticky top-0 z-10 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/40 backdrop-blur px-4 py-3 flex items-center gap-3">
+        <span class="text-sm text-zinc-600 dark:text-zinc-400">Model</span>
+        <select id="modelSelect" class="appearance-none bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-sm">
+          <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+          <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+          <option value="gpt-4o">GPT-4o (example)</option>
+        </select>
+        <div class="ml-auto flex items-center gap-2">
+          <button id="copyBtn" class="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm">📋 Copy</button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div id="messages" class="flex-1 overflow-y-auto px-4 py-6 space-y-4 bg-zinc-50 dark:bg-zinc-950">
+        <div id="welcome" class="h-full grid place-items-center">
+          <div class="text-center max-w-md">
+            <h1 class="text-2xl font-semibold mb-2">Welcome to your ChatGPT-style UI</h1>
+            <p class="text-zinc-600 dark:text-zinc-400">Start a conversation below. Connect your backend at <code class="px-1 rounded bg-zinc-200 dark:bg-zinc-800">/api/chat</code>.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Composer -->
+      <div class="border-t border-zinc-200 dark:border-zinc-800 p-4 bg-white/80 dark:bg-zinc-950/40 backdrop-blur">
+        <div class="max-w-4xl mx-auto flex flex-col gap-2">
+          <textarea id="inputBox" rows="2" placeholder="Message…" class="w-full resize-none rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+          <div class="flex items-center gap-2">
+            <input id="systemPrompt" value="You are a helpful AI assistant." class="flex-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-2 text-xs" />
+            <button id="sendBtn" class="px-3 py-2 rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-2 shadow">➡️ Send</button>
+          </div>
+          <div class="text-[11px] text-zinc-500 mt-1">
+            Your messages may be used to improve the model. Connect a backend to keep data private.
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const messagesDiv = document.getElementById("messages");
+    const inputBox = document.getElementById("inputBox");
+    const sendBtn = document.getElementById("sendBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const themeToggle = document.getElementById("themeToggle");
+    const modelSelect = document.getElementById("modelSelect");
+    const systemPromptInput = document.getElementById("systemPrompt");
+
+    let conversation = [];
+
+    function addMessage(role, content) {
+      document.getElementById("welcome")?.remove();
+      const wrapper = document.createElement("div");
+      wrapper.className = `flex gap-3 ${role === "user" ? "justify-end" : "justify-start"}`;
+      wrapper.innerHTML = role === "user"
+        ? `<div class="max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm bg-emerald-600 text-white">${content}</div><div class="w-9 h-9 rounded-full bg-zinc-200 flex items-center justify-center">🙂</div>`
+        : `<div class="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">🤖</div><div class="max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">${marked.parse(content)}</div>`;
+      messagesDiv.appendChild(wrapper);
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    sendBtn.addEventListener("click", async () => {
+      const text = inputBox.value.trim();
+      if (!text) return;
+      inputBox.value = "";
+      addMessage("user", text);
+      addMessage("assistant", "⏳ Thinking…");
+
+      // call your backend here
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: modelSelect.value,
+            system: systemPromptInput.value,
+            messages: [...conversation, { role: "user", content: text }]
+          })
+        });
+        const data = await res.json();
+        const reply = data.reply || "(no response)";
+        messagesDiv.lastChild.remove(); // remove "thinking"
+        addMessage("assistant", reply);
+        conversation.push({ role: "user", content: text }, { role: "assistant", content: reply });
+      } catch (e) {
+        messagesDiv.lastChild.remove();
+        addMessage("assistant", "⚠️ Error: backend not available.");
+      }
+    });
+
+    copyBtn.addEventListener("click", () => {
+      const text = conversation.map(m => `${m.role}: ${m.content}`).join("\n\n");
+      navigator.clipboard.writeText(text);
+      copyBtn.textContent = "✅ Copied!";
+      setTimeout(() => copyBtn.textContent = "📋 Copy", 1500);
+    });
+
+    themeToggle.addEventListener("click", () => {
+      document.documentElement.classList.toggle("dark");
+    });
+  </script>
+</body>
+</html>
